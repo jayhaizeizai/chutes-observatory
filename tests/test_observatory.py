@@ -71,15 +71,34 @@ class Tests(unittest.TestCase):
     def test_pagination(self):
         self.data["/miner/scores"]["raw_values"] = {}
         self.data["/miner/stats?per_chute=true"] = dict(past_hour={}, past_day={}, all={})
-        for page in (1,2):
-            self.data[f"/chutes/?limit=100&page={page}"] = {
-                "items":[{"chute_id":str(page)}], "total":2, "page":page}
+        first = "/chutes/?limit=1000&page=0"
+        second = "/chutes/?limit=1&page=1"
+        for page, path in enumerate((first, second)):
+            self.data[path] = {
+                "items":[{"chute_id":str(page)}], "total":2, "page":page, "limit":1}
         def get(path):
             return json.dumps(self.data[path]).encode()
         self.assertEqual(len(collect(get, audit=False)), 7)
-        self.data["/chutes/?limit=100&page=2"]["items"][0]["chute_id"] = "1"
-        with self.assertRaises(ValueError):
+        self.data[second]["items"][0]["chute_id"] = "0"
+        with self.assertRaisesRegex(ValueError, "after 2 attempts"):
             collect(get, audit=False)
+
+    def test_duplicate_restarts_without_stale_pages(self):
+        self.data["/miner/scores"]["raw_values"] = {}
+        self.data["/miner/stats?per_chute=true"] = dict(past_hour={}, past_day={}, all={})
+        first = "/chutes/?limit=1000&page=0"
+        calls = []
+        def get(path):
+            if not path.startswith("/chutes/?"):
+                return json.dumps(self.data[path]).encode()
+            calls.append(path)
+            page = int(path.split("=")[-1])
+            ids = ["old"] if len(calls) < 3 else ["new", "other"]
+            return json.dumps(dict(total=2, page=page, items=[{"chute_id": i} for i in ids])).encode()
+        entries = collect(get, audit=False)
+        self.assertEqual(calls, [first, "/chutes/?limit=1000&page=1", first])
+        self.assertNotIn(calls[1], entries)
+        self.assertEqual(json.loads(entries[first][1])["items"][0]["chute_id"], "new")
 
     def test_schema_change(self):
         with self.assertRaises(ValueError):
@@ -89,7 +108,7 @@ class Tests(unittest.TestCase):
         from urllib.parse import urlencode
         self.data["/miner/scores"]["raw_values"] = {}
         self.data["/miner/stats?per_chute=true"] = dict(past_hour={}, past_day={}, all={})
-        self.data["/chutes/?limit=100&page=1"] = {"items": [], "page":1, "total":0}
+        self.data["/chutes/?limit=1000&page=0"] = {"items": [], "page":0, "total":0}
         common = {"block": 1, "start_time": "01", "end_time": "02"}
         addr = self.row["miner_hotkey"]
         a = dict(common, hotkey="v", path="audit/validator/v/1.json")

@@ -48,10 +48,54 @@ def fetch(path):
             time.sleep(wait)
 
 
+def read_catalog(read):
+    # Chutes uses offset = page * limit and sorts by changing invocation counts.
+    # Prefer one response. Never combine pages from two different attempts.
+    for attempt in range(2):
+        pages = {}
+        ids = {}
+        reason = "page limit reached"
+        total = None
+        size = 1000
+        for page in range(101):
+            path = f"/chutes/?limit={size}&page={page}"
+            data = read(path, dict, {"total", "items", "page"}, dest=pages)
+            if (type(data["total"]) is not int or data["total"] < 0
+                    or data["page"] != page or not isinstance(data["items"], list)):
+                raise ValueError("Invalid catalog response at " + path)
+            if total is None:
+                total = data["total"]
+                size = data.get("limit", size)
+                if type(size) is not int or not 1 <= size <= 5000:
+                    raise ValueError("Invalid catalog limit")
+            if total != data["total"] or data.get("limit", size) != size:
+                reason = "total or page size changed"
+                break
+            items = data["items"]
+            duplicate = None
+            for item in items:
+                cid = item.get("chute_id") if isinstance(item, dict) else None
+                if not isinstance(cid, str) or not cid:
+                    raise ValueError("Invalid chute_id at " + path)
+                if cid in ids:
+                    duplicate = f"duplicate chute_id={cid!r} on pages {ids[cid]} and {page}"
+                ids.setdefault(cid, page)
+            if duplicate or len(ids) > total:
+                reason = duplicate or "more IDs than reported"
+                break
+            if len(ids) == total:
+                return pages
+            if not items:
+                reason = "empty page before reported total"
+                break
+    raise ValueError(f"Catalog inconsistent after 2 attempts: {reason}, page={page}, "
+                     f"unique={len(ids)}, expected={total}, reported={data['total']}")
+
+
 def collect(get=fetch, audit=True, miner=None):
     entries = {}
 
-    def read(path, kind, fields):
+    def read(path, kind, fields, dest=None):
         if entries and get is fetch:
             time.sleep(1)
         raw = get(path)
@@ -61,7 +105,9 @@ def collect(get=fetch, audit=True, miner=None):
         for record in data if kind is list else [data]:
             if not isinstance(record, dict) or not fields <= record.keys():
                 raise ValueError("Missing required fields at " + path)
-        entries[path] = (now(), raw)
+        if dest is None:
+            dest = entries
+        dest[path] = (now(), raw)
         return data
 
     read("/chutes/utilization", list, {"chute_id", "target_count", "active_instance_count"})
@@ -69,24 +115,7 @@ def collect(get=fetch, audit=True, miner=None):
     read("/miner/metagraph", list, {"hotkey", "node_id", "netuid"})
     read("/bounties/", list, {"chute_id", "bounty_amount"})
     read("/miner/stats?per_chute=true", dict, {"past_hour", "past_day", "all"})
-    ids = set()
-    total = None
-    for page in range(1, 101):
-        data = read(f"/chutes/?limit=100&page={page}", dict, {"total", "items", "page"})
-        if total is None:
-            total = data["total"]
-        if data["page"] != page or total != data["total"] or not isinstance(data["items"], list):
-            raise ValueError("Catalog changed during pagination")
-        for item in data["items"]:
-            if item["chute_id"] in ids:
-                raise ValueError("Duplicate chute across pages")
-            ids.add(item["chute_id"])
-        if len(ids) == total:
-            break
-        if not data["items"] or len(ids) > total:
-            raise ValueError("Incomplete catalog")
-    else:
-        raise ValueError("Pagination safety limit reached")
+    entries.update(read_catalog(read))
 
     if audit:
         index = read("/audit/", list, {"path", "block", "start_time", "end_time", "hotkey"})
