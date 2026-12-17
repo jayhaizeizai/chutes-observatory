@@ -1,0 +1,61 @@
+{
+  "id": "partial-20261216",
+  "date": "2026-12-16",
+  "responses": {
+    "/chutes/utilization": [
+      {
+        "chute_id": "b7b1b4f3-284f-52f6-99c1-65097fab1ad5",
+        "name": "google/gemma-4-26B-A4B-it-TEE",
+        "timestamp": "2026-12-16T10:46:57.460979",
+        "active_instance_count": 22,
+        "total_instance_count": 27,
+        "target_count": 27,
+        "scale_allowance": 5,
+        "utilization_5m": 0.6137554346320345
+      }
+    ],
+    "/miner/metagraph": [
+      {
+        "hotkey": "5FEm1meweWcvYcsWUZi6gto8i1F3GtVGQqzqAtMkvgntBovj",
+        "node_id": 194,
+        "netuid": 64
+      }
+    ],
+    "/miner/scores": {
+      "final_scores": {
+        "5CSa1rZAzh8Nf9nT9wMBghE6DPzTFoEdWZaRXD6mdVBkVJhw": 0.15319215598801608
+      }
+    },
+    "/bounties/": [
+      {
+        "chute_id": "968bd316-f8da-52f0-a314-c985467934d6",
+        "bounty_amount": 18109
+      }
+    ],
+    "/chutes/?limit=1&page=1": {
+      "items": [
+        {
+          "chute_id": "42ee92ba-a537-5a73-8741-876067750db7",
+          "name": "google/gemma-4-31B-turbo-TEE",
+          "node_selector": {
+            "gpu_count": 1
+          },
+          "supported_gpus": [
+            "pro_6000"
+          ],
+          "effective_compute_multiplier": 0.40178571428571425
+        }
+      ]
+    },
+    "/audit/download?path=audit%2Fvalidator%2F5DU1dvXbvjVRs5omKrbZzLNB6ZL9uNnzQrS1H8MFcSdFS7ww%2F9734548.json": {
+      "instance_audit": [
+        {
+          "miner_uid": "194",
+          "miner_hotkey": "5FEm1meweWcvYcsWUZi6gto8i1F3GtVGQqzqAtMkvgntBovj",
+          "instance_id": "f719f89e-bc48-470d-bb24-cc1a383249ab",
+          "chute_id": "924d1bc1-1bf4-5681-a7a3-073dfb5c3f00"
+        }
+      ]
+    }
+  }
+}
